@@ -41,6 +41,7 @@ import { EpubMediaOverlayBackfillService } from './epub-media-overlay-backfill.s
 import { ReadingAttemptController } from './reading-attempt.controller';
 import { ReadingProgressController } from './reading-progress.controller';
 import { ReadingProgressService } from './reading-progress.service';
+import { CrossFormatProgressSyncService } from './cross-format-progress-sync.service';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { ReadingProgressService } from './reading-progress.service';
   controllers: [BookController, ReadingAttemptController, ReadingProgressController],
   providers: [
     BookService,
+    CrossFormatProgressSyncService,
     BookRefreshMetadataBulkHandler,
     BookReExtractCoverBulkHandler,
     BookEmbedAudioCoverBulkHandler,

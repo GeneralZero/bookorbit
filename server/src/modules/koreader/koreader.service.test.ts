@@ -116,6 +116,7 @@ describe('KoreaderService', () => {
   let mockBookService: {
     syncKoboReadingStateForExternalProgress: ReturnType<typeof vi.fn>;
     syncAudioProgressForExternalEbookProgress: ReturnType<typeof vi.fn>;
+    syncOtherFormatsForExternalProgress: ReturnType<typeof vi.fn>;
     autoUpdateReadStatusForProgress: ReturnType<typeof vi.fn>;
   };
   let mockPackageService: {
@@ -207,6 +208,7 @@ describe('KoreaderService', () => {
     mockBookService = {
       syncKoboReadingStateForExternalProgress: vi.fn().mockResolvedValue(undefined),
       syncAudioProgressForExternalEbookProgress: vi.fn().mockResolvedValue(undefined),
+      syncOtherFormatsForExternalProgress: vi.fn(),
       autoUpdateReadStatusForProgress: vi.fn().mockResolvedValue(undefined),
     };
     mockPackageService = {
@@ -706,6 +708,34 @@ describe('KoreaderService', () => {
       expect(written.cfi).toBe('epubcfi(/6/14!/4/2/6)');
       expect(written.pageNumber).toBeNull();
       expect(mockPositionConverter.xpointerPointToCfi).toHaveBeenCalledWith({ bookFileId: 44, pos: '/body/DocFragment[7]/body/p[3]/text().0' });
+    });
+
+    it('hands a reflowable position to the other formats with its cfi and xpointer', async () => {
+      mockPositionConverter.xpointerPointToCfi.mockResolvedValue({ status: 'exact', cfi: 'epubcfi(/6/14!/4/2/6)' });
+
+      await syncFormat('epub', '/body/DocFragment[7]/body/p[3]/text().0');
+
+      expect(mockBookService.syncOtherFormatsForExternalProgress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 12,
+          bookId: 55,
+          bookFileId: 44,
+          format: 'epub',
+          percentage: 50,
+          cfi: 'epubcfi(/6/14!/4/2/6)',
+          xpointer: '/body/DocFragment[7]/body/p[3]/text().0',
+          pageNumber: null,
+          sourceUpdatedAt: expect.any(Date),
+        }),
+      );
+    });
+
+    it('hands a paged position to the other formats as its page, not as an xpointer', async () => {
+      await syncFormat('pdf', '117');
+
+      expect(mockBookService.syncOtherFormatsForExternalProgress).toHaveBeenCalledWith(
+        expect.objectContaining({ format: 'pdf', cfi: null, xpointer: null, pageNumber: 117 }),
+      );
     });
 
     it('treats an unknown format as reflowable', async () => {

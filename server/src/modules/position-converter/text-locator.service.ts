@@ -3,13 +3,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { sanitizeLogValue } from '../../common/utils/log-sanitize.utils';
 import { EpubDomService } from './epub-dom.service';
 import { chapterIndexFromSpineStep, parseCfi } from './cfi.utils';
-import { cfiRangeToCollapsed, collapsedRangeToCfi } from './position-converter.core';
+import { cfiRangeToCollapsed, type ChapterDocument, collapsedRangeToCfi } from './position-converter.core';
 import { buildQuoteSearchText, findQuote, type QuoteMatch, quoteKey, sourceLengthOfLetters } from './quote-locator.core';
 import {
   buildLocateIndex,
   findDensestMatch,
   LOCATE_MIN_QUERY_WORDS,
   LocateBookIndex,
+  type LocateCandidate,
   type LocatedRange,
   prepareRecognisedText,
   resolveLocatedRange,
@@ -44,6 +45,11 @@ export interface QuotePlace {
   status: 'exact' | 'repaired';
 }
 
+export type TextLocateStartOutcome =
+  | { status: 'matched'; chapterIndex: number; startCp: number; doc: ChapterDocument; confidence: number }
+  | { status: 'no_match' }
+  | { status: 'unavailable' };
+
 @Injectable()
 export class TextLocatorService {
   private readonly logger = new Logger(TextLocatorService.name);
@@ -54,21 +60,9 @@ export class TextLocatorService {
 
   /** Finds where recognised page text appears in an EPUB or KEPUB file. */
   async locate(bookFileId: number, text: string): Promise<TextLocateOutcome> {
-    const query = tokenizeWords(prepareRecognisedText(text)).words;
-    if (query.length < LOCATE_MIN_QUERY_WORDS) return { status: 'no_match' };
-
-    const index = await this.indexFor(bookFileId);
-    if (!index) return { status: 'unavailable' };
-
-    const candidate = findDensestMatch(index.words, query);
-    if (!candidate) return { status: 'no_match' };
-    const range = resolveLocatedRange(index, candidate);
-    if (!range) return { status: 'no_match' };
-
-    const doc = await this.epubDom.getChapter(bookFileId, range.chapterIndex);
-    if (!doc) return { status: 'unavailable' };
-    // The index and this document come from the same parse; a shorter document means the file changed.
-    if (range.endCp > doc.index.collapsedCpLength) return { status: 'no_match' };
+    const found = await this.findRange(bookFileId, text);
+    if (found.status !== 'matched') return found;
+    const { range, candidate, doc } = found;
 
     // Words carry no punctuation, so a match starting at "Tickets" would leave out the quotation
     // mark that opens the sentence. Take in what directly touches either end.
@@ -153,6 +147,48 @@ export class TextLocatorService {
 
     const cfi = collapsedRangeToCfi(doc, chapterIndex, startCp, endCp);
     return cfi ? { cfi, chapterIndex, status: match.status } : null;
+  }
+
+  /**
+   * Where text read from another copy of the book (a PDF page) starts in this one, as a point to
+   * resume from rather than a range to show.
+   */
+  async locateStart(bookFileId: number, text: string): Promise<TextLocateStartOutcome> {
+    const found = await this.findRange(bookFileId, text);
+    if (found.status !== 'matched') return found;
+    let startCp = found.range.startCp;
+    while (startCp > 0 && OPENING_PUNCTUATION.test(found.doc.index.extractCollapsed(startCp - 1, startCp))) startCp -= 1;
+    return {
+      status: 'matched',
+      chapterIndex: found.range.chapterIndex,
+      startCp,
+      doc: found.doc,
+      confidence: Math.round(found.candidate.share * 100) / 100,
+    };
+  }
+
+  private async findRange(
+    bookFileId: number,
+    text: string,
+  ): Promise<
+    { status: 'matched'; range: LocatedRange; candidate: LocateCandidate; doc: ChapterDocument } | { status: 'no_match' } | { status: 'unavailable' }
+  > {
+    const query = tokenizeWords(prepareRecognisedText(text)).words;
+    if (query.length < LOCATE_MIN_QUERY_WORDS) return { status: 'no_match' };
+
+    const index = await this.indexFor(bookFileId);
+    if (!index) return { status: 'unavailable' };
+
+    const candidate = findDensestMatch(index.words, query);
+    if (!candidate) return { status: 'no_match' };
+    const range = resolveLocatedRange(index, candidate);
+    if (!range) return { status: 'no_match' };
+
+    const doc = await this.epubDom.getChapter(bookFileId, range.chapterIndex);
+    if (!doc) return { status: 'unavailable' };
+    // The index and this document come from the same parse; a shorter document means the file changed.
+    if (range.endCp > doc.index.collapsedCpLength) return { status: 'no_match' };
+    return { status: 'matched', range, candidate, doc };
   }
 
   private async indexFor(bookFileId: number): Promise<LocateBookIndex | null> {

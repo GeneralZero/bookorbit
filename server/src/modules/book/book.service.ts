@@ -135,6 +135,7 @@ import { CoverSlotReconciler } from '../metadata/cover-slot-reconciler.service';
 import { AudiobookChaptersService } from '../audiobook-chapters/audiobook-chapters.service';
 import { BookQueryBuilder } from './book-query-builder.service';
 import { AudiobookEbookProgressSyncService } from './audiobook-ebook-progress-sync.service';
+import { CrossFormatProgressSyncService } from './cross-format-progress-sync.service';
 import type { DeliveryArtifact } from './delivery-artifact.service';
 import { DeliverySelectionService } from './delivery-selection.service';
 import { AudiolessEpubService } from './audioless-epub.service';
@@ -400,6 +401,7 @@ export class BookService {
     @Optional() private readonly bookAlias?: BookAliasService,
     @Optional() private readonly linkMembers?: BookLinkMembersRepository,
     @Optional() private readonly bookChanges?: BookChangesService,
+    @Optional() private readonly crossFormatProgressSync?: CrossFormatProgressSyncService,
   ) {
     this.appDataPath = this.config.get<string>('storage.appDataPath')!;
   }
@@ -2870,6 +2872,19 @@ export class BookService {
         sourceUpdatedAt: now,
       });
     }
+    if (text.moved && dto.source !== 'narration') {
+      this.crossFormatProgressSync?.schedule({
+        userId,
+        bookId: file.bookId,
+        bookFileId: fileId,
+        format: file.format,
+        percentage: text.percentage,
+        cfi: text.cfi,
+        xpointer: dto.koreaderProgress ?? null,
+        pageNumber: text.pageNumber,
+        sourceUpdatedAt: now,
+      });
+    }
     const strongRereadEvidence = previous != null && previous.percentage - text.percentage >= 10;
     await this.autoUpdateReadStatusForProgress(userId, file, text.percentage, {
       origin: 'bookorbit',
@@ -2916,6 +2931,21 @@ export class BookService {
       koreaderProgress: locators.koreaderProgress ?? null,
       sourceUpdatedAt: locators.sourceUpdatedAt,
     });
+  }
+
+  /** Carries a position a device synced to the book's files in the other format, off the request path. */
+  syncOtherFormatsForExternalProgress(params: {
+    userId: number;
+    bookId: number;
+    bookFileId: number;
+    format: string | null;
+    percentage: number;
+    cfi: string | null;
+    xpointer: string | null;
+    pageNumber: number | null;
+    sourceUpdatedAt: Date;
+  }): void {
+    this.crossFormatProgressSync?.schedule(params);
   }
 
   async clearFileProgress(userId: number, fileId: number, user: RequestUser): Promise<void> {

@@ -3787,6 +3787,37 @@ describe('BookService', () => {
       });
     });
 
+    it('hands a web reader position to the other formats of the book, and not a narration one', async () => {
+      const { service, bookRepo, libraryService } = makeService();
+      const user = makeUser();
+      const crossFormat = { schedule: vi.fn() };
+      Object.assign(service, { crossFormatProgressSync: crossFormat });
+
+      bookRepo.findFileById.mockResolvedValue({ id: 8, bookId: 11, libraryId: 2, absolutePath: '/books/b.pdf', format: 'pdf' });
+      bookRepo.upsertProgress.mockResolvedValue(true);
+      libraryService.verifyAccess.mockResolvedValue(undefined);
+      libraryService.findOne = vi.fn().mockResolvedValue({ readingThreshold: 3, markAsFinishedPercentComplete: 97 });
+
+      await service.saveProgress(user.id, 8, { percentage: 20, pageNumber: 90 } as never, user);
+
+      expect(crossFormat.schedule).toHaveBeenCalledWith({
+        userId: user.id,
+        bookId: 11,
+        bookFileId: 8,
+        format: 'pdf',
+        percentage: 20,
+        cfi: null,
+        xpointer: null,
+        pageNumber: 90,
+        sourceUpdatedAt: expect.any(Date),
+      });
+
+      crossFormat.schedule.mockClear();
+      bookRepo.findProgress.mockResolvedValue({ percentage: 30, cfi: null, pageNumber: 90 });
+      await service.saveProgress(user.id, 8, { percentage: 20, source: 'narration' } as never, user);
+      expect(crossFormat.schedule).not.toHaveBeenCalled();
+    });
+
     it('does not fail progress save when auto status update fails', async () => {
       const { service, bookRepo, libraryService, userBookStatusService } = makeService();
       const user = makeUser();

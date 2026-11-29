@@ -544,6 +544,17 @@ export class KoreaderService {
         sourceUpdatedAt: readAt,
       })
       .catch(() => undefined);
+    this.bookService.syncOtherFormatsForExternalProgress({
+      userId,
+      bookId: bookFile.bookId,
+      bookFileId: bookFile.id,
+      format: bookFile.format,
+      percentage: bookorbitPercentage,
+      cfi,
+      xpointer: paged ? null : (data.progress ?? null),
+      pageNumber,
+      sourceUpdatedAt: readAt,
+    });
     const strongRereadEvidence = previousPercentage !== null && previousPercentage - bookorbitPercentage >= 10;
     await this.bookService.autoUpdateReadStatusForProgress(userId, bookFile, bookorbitPercentage, {
       origin: 'koreader',

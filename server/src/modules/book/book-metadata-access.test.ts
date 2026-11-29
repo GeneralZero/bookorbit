@@ -20,6 +20,7 @@ import { BookRepository } from './book.repository';
 import { BookReadService } from './book-read.service';
 import { BookAliasService } from '../book-alias/book-alias.service';
 import { BookService } from './book.service';
+import { CrossFormatProgressSyncService } from './cross-format-progress-sync.service';
 import { BookEmbedderService } from '../embedding/book-embedder.service';
 import { MetadataScoreService } from '../metadata-score/metadata-score.service';
 import { AchievementEventsService } from '../achievement/achievement-events.service';
@@ -115,6 +116,7 @@ async function createContext(role: AccessLevel | null = 'viewer') {
     [AchievementEventsService, { emit: vi.fn() }],
     [BookChangesService, { notify: vi.fn() }],
     [AudiobookEbookProgressSyncService, { syncFromEbookProgress: vi.fn(), advanceNarrationToText: vi.fn() }],
+    [CrossFormatProgressSyncService, { schedule: vi.fn() }],
     [UserBookStatusService, { autoUpdate: vi.fn(), findOne: vi.fn() }],
     [ConfigService, { get: vi.fn().mockReturnValue(tmpdir()) }],
     [LibraryScopeRepository, scopeRepo],

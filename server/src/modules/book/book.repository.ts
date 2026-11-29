@@ -2039,6 +2039,15 @@ export class BookRepository {
     return row ?? null;
   }
 
+  /** A book's files with the format each is read in, for carrying a position between formats. */
+  async findCrossFormatSyncFiles(bookId: number) {
+    return this.db
+      .select({ id: bookFiles.id, format: bookFiles.format })
+      .from(bookFiles)
+      .where(eq(bookFiles.bookId, bookId))
+      .orderBy(asc(bookFiles.id));
+  }
+
   async findAudioEbookProgressSyncFiles(bookId: number) {
     const [book] = await this.db.select({ primaryFileId: books.primaryFileId }).from(books).where(eq(books.id, bookId)).limit(1);
     if (!book) return null;
@@ -3044,6 +3053,52 @@ export class BookRepository {
     // the way out for a device that never pulls and would otherwise have every push held
     // back indefinitely.
     await this.db.delete(koreaderProgressResets).where(and(eq(koreaderProgressResets.userId, userId), eq(koreaderProgressResets.bookFileId, fileId)));
+    return true;
+  }
+
+  /**
+   * A position carried over from another format of the same book (see CrossFormatProgressSyncService).
+   * It lands only on a file last read before the source was, so reading this file since is never
+   * overwritten. It is stamped with the source's time, as a sibling EPUB's synced position is, so a
+   * device syncing this file sees a newer position than its own. Kobo locations clear because they
+   * no longer describe this position; the narration marker stays, as any text write leaves it.
+   */
+  async upsertConvertedProgressIfNewer(params: {
+    userId: number;
+    fileId: number;
+    percentage: number;
+    cfi: string | null;
+    pageNumber: number | null;
+    koreaderProgress: string | null;
+    sourceUpdatedAt: Date;
+  }): Promise<boolean> {
+    const position = {
+      cfi: params.cfi,
+      pageNumber: params.pageNumber,
+      percentage: this.clampProgressPercentage(params.percentage),
+      koreaderProgress: this.normalizeKoreaderProgress(params.koreaderProgress),
+      koboLocationSource: null,
+      koboLocationType: null,
+      koboLocationValue: null,
+      koboContentSourceProgressPercent: null,
+      updatedAt: params.sourceUpdatedAt,
+      lastReadAt: params.sourceUpdatedAt,
+      textUpdatedAt: params.sourceUpdatedAt,
+    };
+    const rows = await this.db
+      .insert(readingProgress)
+      .values({ userId: params.userId, bookFileId: params.fileId, ...position })
+      .onConflictDoUpdate({
+        target: [readingProgress.bookFileId, readingProgress.userId],
+        set: position,
+        setWhere: lt(readingProgress.lastReadAt, params.sourceUpdatedAt),
+      })
+      .returning({ fileId: readingProgress.bookFileId });
+
+    if (rows.length === 0) return false;
+    await this.db
+      .delete(koreaderProgressResets)
+      .where(and(eq(koreaderProgressResets.userId, params.userId), eq(koreaderProgressResets.bookFileId, params.fileId)));
     return true;
   }
 

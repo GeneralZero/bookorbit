@@ -34,6 +34,7 @@ import { DeliveryArtifactRepository } from './delivery-artifact.repository';
 import { DeliveryHashRegistrationService } from './delivery-hash-registration.service';
 import { DeliverySelectionService } from './delivery-selection.service';
 import { AudiolessEpubService } from './audioless-epub.service';
+import { CrossFormatProgressSyncService } from './cross-format-progress-sync.service';
 
 describe('BookModule', () => {
   it('imports the shared registry used by the file watcher', () => {
@@ -44,6 +45,7 @@ describe('BookModule', () => {
     expect(Reflect.getMetadata('controllers', BookModule)).toEqual([BookController, ReadingAttemptController, ReadingProgressController]);
     expect(Reflect.getMetadata('providers', BookModule)).toEqual([
       BookService,
+      CrossFormatProgressSyncService,
       BookRefreshMetadataBulkHandler,
       BookReExtractCoverBulkHandler,
       BookEmbedAudioCoverBulkHandler,
