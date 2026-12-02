@@ -140,7 +140,7 @@ describe('CrossFormatProgressSyncService', () => {
     repo.findProgress.mockResolvedValue(
       progressRow({ cfi: 'epubcfi(/6/102!/4/2/30,/1:6,/1:9)', koreaderProgress: '/body/DocFragment[51]/body/p[30]/text().6' }),
     );
-    converter.epubPositionToPdfPage.mockResolvedValue({ status: 'matched', pageNumber: 89, pageCount: 450, confidence: 0.95 });
+    converter.epubPositionToPdfPage.mockResolvedValue({ status: 'matched', pageNumber: 90, pageCount: 450, confidence: 0.95 });
 
     await expect(service.sync(pdfSource())).resolves.toBe(0);
     expect(converter.epubPositionToPdfPage).toHaveBeenCalledWith({
@@ -150,6 +150,22 @@ describe('CrossFormatProgressSyncService', () => {
       pdfFileId: PDF_ID,
     });
     expect(repo.upsertConvertedProgressIfNewer).not.toHaveBeenCalled();
+  });
+
+  it('keeps an EPUB position whose passage runs onto the page after the one the PDF was opened at', async () => {
+    repo.findProgress.mockResolvedValue(progressRow({ koreaderProgress: '/body/DocFragment[51]/body/p[30]/text().6' }));
+    converter.epubPositionToPdfPage.mockResolvedValue({ status: 'matched', pageNumber: 91, pageCount: 450, confidence: 0.95 });
+
+    await expect(service.sync(pdfSource({ pageNumber: 90 }))).resolves.toBe(0);
+    expect(repo.upsertConvertedProgressIfNewer).not.toHaveBeenCalled();
+  });
+
+  it('moves the EPUB when the PDF reader turned a single page forward', async () => {
+    repo.findProgress.mockResolvedValue(progressRow({ koreaderProgress: '/body/DocFragment[51]/body/p[30]/text().6' }));
+    converter.epubPositionToPdfPage.mockResolvedValue({ status: 'matched', pageNumber: 89, pageCount: 450, confidence: 0.95 });
+
+    await expect(service.sync(pdfSource({ pageNumber: 90 }))).resolves.toBe(1);
+    expect(repo.upsertConvertedProgressIfNewer).toHaveBeenCalledWith(expect.objectContaining({ fileId: EPUB_ID }));
   });
 
   it('keeps an exact EPUB position when a scanned PDF is opened at the page its percentage maps to', async () => {

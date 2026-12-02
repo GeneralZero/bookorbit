@@ -7,8 +7,9 @@ import { BookRepository } from './book.repository';
 
 const EVENT = 'cross_format_progress.sync';
 /**
- * A page start found again by its text can land on the page before, where that page's last lines
- * end, so a position within a page of the source counts as the same place.
+ * How far ahead of a PDF page the EPUB may already be and still count as at that page: a passage
+ * found by its text can straddle onto the next page. The PDF being ahead by any page is a page
+ * turned forward, which always carries over.
  */
 const SAME_PLACE_PAGE_TOLERANCE = 1;
 
@@ -192,6 +193,6 @@ export class CrossFormatProgressSyncService {
     // A scanned PDF has only percentages to compare, and an EPUB position must not be traded for
     // a coarser one merely because the PDF was opened at the page it maps to.
     const page = projected.status === 'matched' ? projected.pageNumber : pageForPercentage(current.percentage, projected.pageCount);
-    return Math.abs(page - source.pageNumber) <= SAME_PLACE_PAGE_TOLERANCE;
+    return page >= source.pageNumber && page - source.pageNumber <= SAME_PLACE_PAGE_TOLERANCE;
   }
 }
